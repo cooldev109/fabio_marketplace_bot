@@ -1,22 +1,18 @@
 # Reverse proxy and TLS terminator for youshops.cloud.
 #
-# Caddy obtains and renews Let's Encrypt certificates automatically. It needs ports 80
-# and 443 reachable from the internet — 80 is not redundant, it carries the ACME
-# HTTP-01 challenge and the redirect to HTTPS.
+# Caddy obtains and renews Let's Encrypt certificates automatically for every hostname
+# named below. It needs ports 80 and 443 reachable from the internet — 80 is not
+# redundant, it carries the ACME HTTP-01 challenge and the redirect to HTTPS.
+#
+# A hostname that is NOT named here gets its TLS handshake rejected outright, because
+# Caddy has no certificate for it. That is the symptom of a DNS record existing before
+# the config knows about it.
 
 {
 	email {$ACME_EMAIL}
 }
 
-youshops.cloud, www.youshops.cloud {
-	encode zstd gzip
-
-	log {
-		output stdout
-		format console
-	}
-
-	# Security headers. Cheap now, and easy to forget once there is a real frontend.
+(security_headers) {
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
@@ -24,11 +20,86 @@ youshops.cloud, www.youshops.cloud {
 		Referrer-Policy "strict-origin-when-cross-origin"
 		-Server
 	}
+}
 
-	# The API lives under /api. A dedicated api.youshops.cloud subdomain would be
-	# cleaner, but that needs a DNS record only the domain owner can add — see
-	# docs/deployment.md.
-	#
+(logging) {
+	log {
+		output stdout
+		format console
+	}
+}
+
+# ---------------------------------------------------------------------------
+# api.youshops.cloud — the API on its own hostname, no path prefix.
+#
+# This is the address WhatsApp webhooks will point at from W7. Meta validates a fixed
+# URL, so it needs to be stable from now on: do not move it.
+# ---------------------------------------------------------------------------
+api.youshops.cloud {
+	import security_headers
+	import logging
+	encode zstd gzip
+
+	reverse_proxy api:3000
+}
+
+# ---------------------------------------------------------------------------
+# app.youshops.cloud — the merchant dashboard.
+#
+# The React frontend does not exist yet (W1 deferred it; real onboarding UI lands in
+# W5). Serving the placeholder means the hostname is live, holds a valid certificate,
+# and states its own status — rather than failing a TLS handshake, which looks like a
+# broken domain rather than an unbuilt feature.
+# ---------------------------------------------------------------------------
+app.youshops.cloud {
+	import security_headers
+	import logging
+	encode zstd gzip
+
+	handle /health {
+		reverse_proxy api:3000
+	}
+
+	handle {
+		root * /srv/public
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# ---------------------------------------------------------------------------
+# widget.youshops.cloud — the embeddable chat widget (W3).
+#
+# X-Frame-Options: DENY is deliberately NOT imported here. The widget's whole purpose is
+# to be embedded in a merchant's site, and DENY would block exactly that. Framing rules
+# for this host get decided in W3 when there is something real to serve.
+# ---------------------------------------------------------------------------
+widget.youshops.cloud {
+	import logging
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+
+	root * /srv/public
+	try_files {path} /index.html
+	file_server
+}
+
+# ---------------------------------------------------------------------------
+# youshops.cloud / www — the marketing root, plus the legacy /api path.
+#
+# /api/* stays working now that api.youshops.cloud exists: it costs nothing to keep, and
+# silently breaking a URL that already works is how you lose an afternoon later.
+# ---------------------------------------------------------------------------
+youshops.cloud, www.youshops.cloud {
+	import security_headers
+	import logging
+	encode zstd gzip
+
 	# `handle /api/*` does not match a bare /api, which would otherwise fall through to
 	# the static handler below and serve the landing page — looking, reasonably, like the
 	# API is broken.
@@ -54,9 +125,7 @@ youshops.cloud, www.youshops.cloud {
 		reverse_proxy api:3000
 	}
 
-	# Everything else is the frontend, which does not exist yet (W1 deferred it, and
-	# real onboarding UI lands in W5). Until then this placeholder makes the state of
-	# the deployment obvious rather than serving a bare 404 that reads as broken.
+	# Everything else is the frontend, which does not exist yet.
 	handle {
 		root * /srv/public
 		try_files {path} /index.html

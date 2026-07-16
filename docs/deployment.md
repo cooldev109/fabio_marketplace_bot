@@ -17,8 +17,23 @@ internet ──► :80/:443  Caddy ──► api:3000 ──► postgres:5432
                      /api/*       → api (prefix stripped)
 ```
 
-`api.youshops.cloud` **does not exist** — there is no DNS record for it and no wildcard.
-The API is reachable only under the `/api` path on the apex or `www`.
+## Hostnames
+
+| Hostname | Serves | Status |
+|---|---|---|
+| `api.youshops.cloud` | The API, no path prefix | **Live.** WhatsApp webhooks point here from W7 — Meta validates a fixed URL, so this address must not move |
+| `app.youshops.cloud` | Merchant dashboard | Live, serving the placeholder until the frontend exists (W5) |
+| `widget.youshops.cloud` | Embeddable chat widget | Live, placeholder until W3 |
+| `youshops.cloud`, `www` | Marketing root + legacy `/api/*` | Live. The `/api` path still works and is kept deliberately |
+
+Every hostname holds its own Let's Encrypt certificate, issued automatically. **A hostname
+absent from `caddy/Caddyfile` fails the TLS handshake outright** — Caddy has no
+certificate to present. That is the symptom of a DNS record existing before the config
+knows about it, and it looks like a broken domain rather than a missing config line.
+
+`widget.youshops.cloud` deliberately omits `X-Frame-Options: DENY`. The widget's entire
+purpose is to be embedded in a merchant's page, and DENY would block exactly that. Real
+framing rules get decided in W3.
 
 Two Caddy traps this layout already hit, both fixed, both worth knowing before editing
 `caddy/Caddyfile`:
@@ -81,18 +96,16 @@ The API validates its environment at boot and refuses to start if anything is mi
 
 ## Open items
 
-### DNS — no subdomains yet ⚠️
+### Orphaned organizations when a user is deleted ⚠️
 
-Only the apex and `www` exist, both pointing here. The API is therefore served under a **path prefix** (`/api/*`) rather than on `api.youshops.cloud`.
+Deleting a user cascades their memberships but leaves the organization behind with **no
+members at all** — unreachable, unadministrable, and invisible to everyone. Found while
+cleaning up verification accounts: removing 3 users left 3 orgs nobody could ever access.
 
-That works, but the cleaner layout wants DNS records only the domain owner can add (Hostinger, `dns-parking.com` nameservers):
-
-| Record | Purpose | Needed by |
-|---|---|---|
-| `api.youshops.cloud` → `179.197.76.167` | API and WhatsApp webhooks | W7 (WhatsApp) |
-| `widget.youshops.cloud` → `179.197.76.167` | Widget embed host | W3 |
-
-Caddy will issue certificates for them automatically once the records resolve; only the `Caddyfile` needs updating. Not urgent — the path prefix is fine until W3.
+Not urgent (there is no user-deletion flow yet), but it must be decided before W5 ships
+account management. Options: block deleting the last owner, transfer ownership, or
+cascade the organization when its last owner goes. Silently orphaning is the one option
+that is definitely wrong.
 
 ### Signup is open to the internet
 
