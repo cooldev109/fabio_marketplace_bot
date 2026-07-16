@@ -28,6 +28,22 @@ youshops.cloud, www.youshops.cloud {
 	# The API lives under /api. A dedicated api.youshops.cloud subdomain would be
 	# cleaner, but that needs a DNS record only the domain owner can add — see
 	# docs/deployment.md.
+	#
+	# `handle /api/*` does not match a bare /api, which would otherwise fall through to
+	# the static handler below and serve the landing page — looking, reasonably, like the
+	# API is broken.
+	#
+	# This must be its own `handle` block rather than a top-level `redir`: Caddy orders a
+	# bare redir *after* handle, so the catch-all below would match /api and terminate
+	# before the redirect ever ran. handle blocks are mutually exclusive and evaluated in
+	# order, so the exact-match one has to come first.
+	handle /api {
+		# The `*` matcher is not decoration: `redir /api/ permanent` would parse /api/ as
+		# a path matcher rather than the destination, and silently answer with an empty
+		# 200 instead of redirecting.
+		redir * /api/ permanent
+	}
+
 	handle /api/* {
 		uri strip_prefix /api
 		reverse_proxy api:3000

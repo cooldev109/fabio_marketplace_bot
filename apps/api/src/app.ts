@@ -57,6 +57,25 @@ export function buildApp(): FastifyInstance {
 
   app.get('/health', async () => ({ status: 'ok' }));
 
+  // Hitting the API root should say what this is and what it exposes, rather than a bare
+  // "route not found" that reads as a broken deployment.
+  app.get('/', async () => ({
+    service: 'youshops-api',
+    status: 'ok',
+    endpoints: {
+      'GET /health': 'liveness',
+      'GET /plans': 'available service plans',
+      'POST /auth/signup': 'create an account',
+      'POST /auth/login': 'start a session',
+      'POST /auth/logout': 'end the session',
+      'GET /auth/me': 'current user',
+      'POST /organizations': 'create an organization',
+      'GET /organizations': 'organizations you belong to',
+      'GET /organizations/:id': 'organization detail',
+      'PATCH /organizations/:id/plan': 'change plan',
+    },
+  }));
+
   // -------------------------------------------------------------------------
   // Auth
   // -------------------------------------------------------------------------

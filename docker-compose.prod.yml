@@ -73,7 +73,11 @@ services:
     environment:
       ACME_EMAIL: ${ACME_EMAIL}
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # A DIRECTORY, not the file. A single-file bind mount is pinned to the file's
+      # inode, so any editor that writes atomically (most of them) leaves the container
+      # reading the old content forever — `caddy reload` then cheerfully reloads a stale
+      # config and reports success. Mounting the directory makes edits actually visible.
+      - ./caddy:/etc/caddy:ro
       - ./public:/srv/public:ro
       # Certificates and ACME account keys. Losing this volume means re-issuing certs
       # and burning Let's Encrypt rate limit.

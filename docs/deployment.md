@@ -13,8 +13,28 @@ internet ──► :80/:443  Caddy ──► api:3000 ──► postgres:5432
                  │                     └────► redis:6379
                  └── /            static placeholder (public/index.html)
                      /health      → api
+                     /api         → 301 /api/
                      /api/*       → api (prefix stripped)
 ```
+
+`api.youshops.cloud` **does not exist** — there is no DNS record for it and no wildcard.
+The API is reachable only under the `/api` path on the apex or `www`.
+
+Two Caddy traps this layout already hit, both fixed, both worth knowing before editing
+`caddy/Caddyfile`:
+
+- **The config is mounted as a directory** (`./caddy:/etc/caddy`), not as a single file.
+  A single-file bind mount pins to the file's inode, so any editor that writes
+  atomically leaves the container reading the old content indefinitely — and
+  `caddy reload` will happily reload that stale file and report success. Symptom: a
+  config change that visibly has no effect.
+- **`handle` blocks are mutually exclusive and order-sensitive**, and a bare top-level
+  `redir` is ordered *after* `handle`. The exact-match `handle /api` must therefore come
+  before the catch-all, or the catch-all serves the landing page for `/api` and the
+  redirect never runs.
+- **`redir /api/ permanent` is a trap**: a leading-slash first argument parses as a path
+  *matcher*, not the destination, and the result is a silent empty `200`. Use
+  `redir * /api/ permanent`.
 
 Caddy is the only container with published ports. Postgres, Redis, and the API are reachable **only** on the compose network — verified: connecting to the public IP on 5432, 6379, and 3000 is refused.
 
