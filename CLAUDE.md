@@ -70,4 +70,16 @@ Code, comments, commits, and docs in **English**. The client communicates in Por
 
 ## Current state
 
-Pre-development. Docs written, no code. See [docs/roadmap.md](docs/roadmap.md) for the week-by-week plan and [docs/credentials.md](docs/credentials.md) for what's blocked on client-supplied access.
+**W1 complete (backend).** 44 tests passing, typecheck clean, API verified end-to-end over HTTP.
+
+Built: Docker Compose (Postgres 16 + Redis 7, bound to localhost only), migration runner with app-role bootstrap, auth (argon2, hashed session tokens), organizations + plan selection, event collection schema, RLS tenant isolation, CI.
+
+- Isolation model: [docs/adr/001-tenant-isolation.md](docs/adr/001-tenant-isolation.md). Read it before touching anything that stores merchant data.
+- `apps/api/tests/isolation.test.ts` is the W1 exit criterion. Extend it with every feature that touches merchant data; never weaken it to make a test pass.
+- Data-plane tables must go through `withTenant()`. There is no other supported path.
+
+**Not done in W1:** the React frontend. The backend and the isolation guarantee were the week's substance; the UI was deferred rather than rushed. `apps/web` does not exist yet.
+
+**Next:** W2 — adapter layer and catalog ingestion. See [docs/dev-prompts.md](docs/dev-prompts.md).
+
+**Blocked on client:** reissued Anthropic API key (needed before W2 agent work), Meta Business verification, pilot merchant identity + feed URL. See [docs/credentials.md](docs/credentials.md).
