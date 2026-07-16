@@ -1,0 +1,73 @@
+# AI Customer Service & Sales Platform
+
+Multi-tenant SaaS. Each merchant gets an AI agent that supports and sells over WhatsApp and a website widget, grounded in their real product catalog.
+
+Full spec: [docs/job-description.md](docs/job-description.md) · Schedule: [docs/roadmap.md](docs/roadmap.md) · Decision history: [docs/project.md](docs/project.md)
+
+---
+
+## Invariants
+
+These are load-bearing. Violating one is a redesign, not a bug fix. If a task appears to require breaking one, stop and raise it.
+
+1. **The catalog is a tool, never memory.** The agent queries it at response time. Never stuff catalog data into the prompt/context and hope the model retrieves correctly.
+
+2. **Price and stock are never indexed.** They are read live through the adapter at response time. An indexed price is a promise the merchant can't keep. Enforce this at the schema level: stable attributes (description, category, attributes) and volatile fields (price, stock) are structurally separate.
+
+3. **One interface for all data sources.** The agent asks `getPriceAndStock(sku)`. It never knows whether that resolved to Shopify, Bling, or a spreadsheet. Adding a platform means adding an adapter, never touching the agent. This is what makes the subscription model economically viable — the product must not grow in complexity per customer.
+
+4. **Tenant isolation is enforced in every query, from the first migration.** Multi-tenant means one leak exposes every merchant. Never write a query that could cross tenants; scoping is not optional or added later.
+
+5. **Every agent response records: source, agent version, confidence, cost, tools invoked.** No exceptions. An unsourced answer is a defect, not a degraded answer.
+
+6. **Sensitive actions require explicit confirmation** and, where configured, additional authentication.
+
+7. **Event collection is always on.** Every conversation, recommendation, and outcome is recorded from day one. Analysis comes later; collection cannot be retrofitted because unrecorded conversations are gone permanently.
+
+8. **No visual flow editor. Ever.** Nodes-and-arrows was explicitly rejected by the client. The agent understands natural language; merchants configure *rules and knowledge*, not decision trees. If a feature starts looking like a flow builder, it's wrong.
+
+9. **Self-service or it doesn't ship.** Every merchant-facing flow must be completable by a shop owner with no technical skill and nobody guiding them. If a step needs explanation, it's a design failure.
+
+10. **Nothing is done until it's been run and observed.** Not "the tests pass" — the actual flow, exercised end-to-end, with the real behavior seen. Typecheck and unit tests prove code compiles and functions return; they do not prove the agent found the right product. See "Definition of done" below.
+
+---
+
+## Definition of done
+
+A task is complete when **all** of these hold. Reporting work as finished without them is a defect.
+
+1. **Automated tests exist and pass** — unit for logic, integration for anything crossing a boundary (adapter, DB, API, channel).
+2. **A tenant-isolation test exists** for any feature touching merchant data. Prove tenant A cannot reach tenant B's data through the new surface.
+3. **The flow has been driven end-to-end and observed.** Run the `/verify` skill. Actually exercise it — send the message, ingest the feed, complete the onboarding step — and look at what happened.
+4. **Behavior is reported honestly**, including what didn't work. Partial results stated plainly beat a green checkmark that hides a hole. If retrieval is at 60%, the number is 60%, not "working".
+5. **Regression check:** existing tests still pass. The improvement loop (Phase 3) depends on changes not silently degrading other scenarios — that discipline starts now, not in Phase 3.
+
+Where a milestone names an **exit criterion**, that criterion is itself a test. Write it as an automated one wherever it can be automated, so it keeps holding in week 8 rather than being true once in week 3.
+
+---
+
+## Stack
+
+- **Backend:** Node.js, queues (BullMQ/Redis)
+- **Frontend:** React
+- **Data:** PostgreSQL (+ pgvector or Qdrant for semantic search)
+- **AI:** Claude via Anthropic API — per-organization cost tracking, always
+- **Infra:** Docker, CI/CD, VPS
+
+Load the `claude-api` skill before writing any Anthropic API integration code. Do not rely on memory for model IDs, pricing, or API shape.
+
+## Conventions
+
+- Match surrounding code style. No comments explaining what the next line does.
+- Secrets from environment/secrets manager only. Never in the repo, never in logs.
+- Separate dev and prod credentials — never share a key across environments.
+- Migrations are forward-only and tenant-aware.
+- Every adapter implements the same interface and is independently testable against a fixture.
+
+## Language
+
+Code, comments, commits, and docs in **English**. The client communicates in Portuguese; the codebase does not.
+
+## Current state
+
+Pre-development. Docs written, no code. See [docs/roadmap.md](docs/roadmap.md) for the week-by-week plan and [docs/credentials.md](docs/credentials.md) for what's blocked on client-supplied access.

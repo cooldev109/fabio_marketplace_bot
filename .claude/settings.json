@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(dig +short youshops.cloud A)",
+      "Bash(dig +short www.youshops.cloud A)",
+      "Bash(dig +short youshops.cloud NS)",
+      "Bash(dig +short youshops.cloud SOA)"
+    ]
+  }
+}
