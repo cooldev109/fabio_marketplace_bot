@@ -90,6 +90,13 @@ Built: Docker Compose (Postgres 16 + Redis 7, bound to localhost only), migratio
 
 **Not done in W1:** the React frontend. The backend and the isolation guarantee were the week's substance; the UI was deferred rather than rushed. `apps/web` does not exist yet.
 
-**Next:** W3 — hybrid retrieval + agent loop + widget. The highest-risk week: it decides whether the product works. Build the 30-query eval set FIRST and report the real hit rate as a number. See [docs/dev-prompts.md](docs/dev-prompts.md).
+**W3 in progress.** Hybrid retrieval done and measured: **87% overall (26/30)** on the eval set, p95 74ms. Read [docs/adr/003-retrieval.md](docs/adr/003-retrieval.md) before touching `src/catalog/retrieval.ts` or `embeddings.ts`.
+
+- **Embeddings run locally** (`multilingual-e5-small`, 36 products/sec, zero cost). Anthropic has no embeddings API.
+- **`apps/api/tests/catalog/fixtures/evalset.ts` is the regression baseline** for W4 and W6. Extend it; never weaken a label to make a number look better.
+- Run it with `npm run eval` — it is excluded from `npm test` because it embeds 10k products (~5 min).
+- **Retrieval cannot judge relevance and must not try.** Valid vague queries and out-of-catalog junk occupy the same cosine-distance band (0.15) — measured, see the ADR. The agent judges; retrieval reports how it found things.
+
+**Still to do in W3:** agent loop (must own the nonexistent-query judgement — 4/30 eval misses are waiting on it), widget.
 
 **Blocked on client:** reissued Anthropic API key (needed before W2 agent work), Meta Business verification, pilot merchant identity + feed URL. See [docs/credentials.md](docs/credentials.md).

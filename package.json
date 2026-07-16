@@ -17,7 +17,8 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "deploy": "docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build",
     "deploy:logs": "docker compose -f docker-compose.yml -f docker-compose.prod.yml logs -f api caddy",
-    "deploy:ps": "docker compose -f docker-compose.yml -f docker-compose.prod.yml ps"
+    "deploy:ps": "docker compose -f docker-compose.yml -f docker-compose.prod.yml ps",
+    "eval": "docker compose -f docker-compose.test.yml up -d --wait && npm run eval --workspace=api; ec=$?; docker compose -f docker-compose.test.yml down -v > /dev/null 2>&1; exit $ec"
   },
   "engines": {
     "node": ">=22"

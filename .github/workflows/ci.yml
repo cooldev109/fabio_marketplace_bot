@@ -14,7 +14,10 @@ jobs:
     # A mock would make this job green and prove nothing.
     services:
       postgres:
-        image: postgres:16-alpine
+        # pgvector, not plain postgres: W3 semantic retrieval needs the extension, and
+        # CI must run the same database as production or the isolation and retrieval
+        # tests prove nothing.
+        image: pgvector/pgvector:pg16
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres_ci_password
