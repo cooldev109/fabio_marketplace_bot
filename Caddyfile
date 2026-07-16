@@ -1,0 +1,49 @@
+# Reverse proxy and TLS terminator for youshops.cloud.
+#
+# Caddy obtains and renews Let's Encrypt certificates automatically. It needs ports 80
+# and 443 reachable from the internet — 80 is not redundant, it carries the ACME
+# HTTP-01 challenge and the redirect to HTTPS.
+
+{
+	email {$ACME_EMAIL}
+}
+
+youshops.cloud, www.youshops.cloud {
+	encode zstd gzip
+
+	log {
+		output stdout
+		format console
+	}
+
+	# Security headers. Cheap now, and easy to forget once there is a real frontend.
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# The API lives under /api. A dedicated api.youshops.cloud subdomain would be
+	# cleaner, but that needs a DNS record only the domain owner can add — see
+	# docs/deployment.md.
+	handle /api/* {
+		uri strip_prefix /api
+		reverse_proxy api:3000
+	}
+
+	# Unprefixed health check, so uptime monitoring does not depend on the /api layout.
+	handle /health {
+		reverse_proxy api:3000
+	}
+
+	# Everything else is the frontend, which does not exist yet (W1 deferred it, and
+	# real onboarding UI lands in W5). Until then this placeholder makes the state of
+	# the deployment obvious rather than serving a bare 404 that reads as broken.
+	handle {
+		root * /srv/public
+		try_files {path} /index.html
+		file_server
+	}
+}

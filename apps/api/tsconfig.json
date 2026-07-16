@@ -14,7 +14,8 @@
     "resolveJsonModule": true,
     "verbatimModuleSyntax": true,
     "declaration": false,
-    "sourceMap": true
+    "sourceMap": true,
+    "noEmit": true
   },
   "include": ["src/**/*.ts", "tests/**/*.ts"],
   "exclude": ["dist", "node_modules"]

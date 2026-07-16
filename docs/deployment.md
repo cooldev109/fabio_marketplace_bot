@@ -1,0 +1,87 @@
+# Deployment
+
+**Live:** https://youshops.cloud
+
+The platform runs on the Hostinger VPS (`srv1832064.hstgr.cloud`, `179.197.76.167`), which is the same host the domain's A record points to. Everything is Docker Compose; there is nothing installed on the host except Docker, Node (for local tooling), and `psql`.
+
+---
+
+## Topology
+
+```
+internet ──► :80/:443  Caddy ──► api:3000 ──► postgres:5432
+                 │                     └────► redis:6379
+                 └── /            static placeholder (public/index.html)
+                     /health      → api
+                     /api/*       → api (prefix stripped)
+```
+
+Caddy is the only container with published ports. Postgres, Redis, and the API are reachable **only** on the compose network — verified: connecting to the public IP on 5432, 6379, and 3000 is refused.
+
+`docker-compose.prod.yml` uses `ports: !override []` to strip the dev host bindings from Postgres and Redis. That override is load-bearing: the dev compose binds them to `127.0.0.1` for local work, and production removes them entirely. An internet-reachable database on a multi-tenant product leaks every merchant at once, not one.
+
+## Commands
+
+```bash
+# Deploy / redeploy
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+
+# Status, logs
+docker compose -f docker-compose.yml -f docker-compose.prod.yml ps
+docker compose -f docker-compose.yml -f docker-compose.prod.yml logs -f api caddy
+
+# Stop
+docker compose -f docker-compose.yml -f docker-compose.prod.yml down
+```
+
+Migrations run as a one-shot `migrate` service that must exit successfully before `api` starts (`condition: service_completed_successfully`). The app therefore never serves against an unmigrated schema. Re-running is idempotent — verified against a populated database.
+
+## TLS
+
+Caddy obtains and renews Let's Encrypt certificates automatically. No cron, no certbot, no manual renewal.
+
+- Certificate: `CN=youshops.cloud`, SAN includes `www.youshops.cloud`. TLS 1.3. HTTP/3 advertised.
+- Port **80 must stay open** — it carries the ACME HTTP-01 challenge and the 308 redirect to HTTPS. Closing it breaks renewal silently, three months later.
+- Certificates live in the `caddy_data` volume. **Do not delete that volume casually**: losing it forces re-issuance and burns Let's Encrypt rate limit (5 duplicate certs per week). Verified that a full `down`/`up` reuses the stored cert rather than requesting a new one.
+- `ACME_EMAIL` in `.env` receives expiry warnings. It is currently `admin@youshops.cloud`, which **is not a real mailbox** — see Open items.
+
+## Boot survival
+
+- `docker` and `containerd` are `systemctl enabled`.
+- Every long-lived service is `restart: unless-stopped`.
+- Verified by a full `down` → `up` cycle: the site returned on its own, data persisted, session cookies stayed valid, cert was reused.
+
+## Environment
+
+Secrets live in `/opt/fabio_marketplace_bot/.env` on the VPS, which is gitignored and never committed. Generated with `openssl rand`. `.env.example` documents the shape.
+
+The API validates its environment at boot and refuses to start if anything is missing or malformed — a missing secret should be discovered by the deploy, not by a customer.
+
+---
+
+## Open items
+
+### DNS — no subdomains yet ⚠️
+
+Only the apex and `www` exist, both pointing here. The API is therefore served under a **path prefix** (`/api/*`) rather than on `api.youshops.cloud`.
+
+That works, but the cleaner layout wants DNS records only the domain owner can add (Hostinger, `dns-parking.com` nameservers):
+
+| Record | Purpose | Needed by |
+|---|---|---|
+| `api.youshops.cloud` → `179.197.76.167` | API and WhatsApp webhooks | W7 (WhatsApp) |
+| `widget.youshops.cloud` → `179.197.76.167` | Widget embed host | W3 |
+
+Caddy will issue certificates for them automatically once the records resolve; only the `Caddyfile` needs updating. Not urgent — the path prefix is fine until W3.
+
+### Signup is open to the internet
+
+Anyone who finds the domain can create an account and an organization. That is correct for a subscription SaaS eventually, but this is a pre-pilot system with no billing and no abuse controls. Options: leave it (nobody knows the domain), gate it behind an invite code, or basic-auth the whole site until W8. **Worth a decision before the domain is shared with anyone.**
+
+### Email records
+
+`MX` currently points at `youshops.cloud` itself with no mail server behind it, so mail to `@youshops.cloud` goes nowhere. Transactional email (W5 onboarding: verification, password reset) needs a provider plus SPF/DKIM. Until then, `ACME_EMAIL` is a dead address — if certificate renewal ever breaks, nobody gets the warning.
+
+### Backups
+
+**There are none.** Postgres data lives in the `pgdata` Docker volume. Right now it holds nothing that matters, so this is not yet urgent — but it becomes urgent the moment the pilot merchant's real conversations start flowing in W8, because event data cannot be reconstructed. Decide before then, not after.

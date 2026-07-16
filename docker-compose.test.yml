@@ -1,0 +1,31 @@
+# Throwaway PostgreSQL for the test suite.
+#
+#   docker compose -f docker-compose.test.yml up -d
+#   npm test
+#   docker compose -f docker-compose.test.yml down -v
+#
+# Separate from both dev and production on purpose:
+#
+#   - The suite DROPs and CREATEs its database on every run. Pointing that at the
+#     production instance is an accident waiting to happen.
+#   - Production removes Postgres's host port binding entirely, so localhost:5432 does
+#     not exist on the VPS while the live stack is up.
+#
+# Port 5433 and its own volume-less container: nothing here shares state with anything.
+services:
+  postgres-test:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres_test_password
+      POSTGRES_DB: postgres
+    ports:
+      - "127.0.0.1:5433:5432"
+    # No volume. A fresh database every time the container starts is the point.
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      timeout: 5s
+      retries: 15

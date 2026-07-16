@@ -7,14 +7,21 @@ import { migrate } from '../src/db/migrate.js';
  * database that drifted from the migration files would let a broken migration pass CI.
  */
 export async function setup(): Promise<void> {
-  const host = process.env.TEST_PG_HOST ?? 'localhost';
-  const port = process.env.TEST_PG_PORT ?? '5432';
+  // Host and port come from DATABASE_URL, which vitest.config.ts already built from
+  // TEST_PG_*. Re-deriving them from the environment here would be a second source of
+  // truth, and the two would drift — they already did once, silently pointing the suite
+  // at the wrong port.
+  const target = new URL(process.env.DATABASE_URL!);
   const user = process.env.POSTGRES_USER!;
   const password = process.env.POSTGRES_PASSWORD!;
   const testDb = process.env.POSTGRES_DB!;
 
   const admin = new pg.Client({
-    connectionString: `postgres://${user}:${password}@${host}:${port}/postgres`,
+    host: target.hostname,
+    port: Number(target.port),
+    user,
+    password,
+    database: 'postgres',
   });
 
   await admin.connect();

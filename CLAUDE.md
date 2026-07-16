@@ -70,7 +70,11 @@ Code, comments, commits, and docs in **English**. The client communicates in Por
 
 ## Current state
 
-**W1 complete (backend).** 44 tests passing, typecheck clean, API verified end-to-end over HTTP.
+**Live at https://youshops.cloud** — Caddy (auto Let's Encrypt TLS) → api → postgres/redis, all on the Hostinger VPS. Deploy with `npm run deploy`. See [docs/deployment.md](docs/deployment.md).
+
+**W1 complete (backend).** 44 tests passing, typecheck clean, API verified end-to-end over public HTTPS.
+
+Run tests with `npm test` from the repo root — it spins up its own throwaway Postgres on 5433 and tears it down. Never point the suite at the dev or production database; it drops and recreates its schema on every run.
 
 Built: Docker Compose (Postgres 16 + Redis 7, bound to localhost only), migration runner with app-role bootstrap, auth (argon2, hashed session tokens), organizations + plan selection, event collection schema, RLS tenant isolation, CI.
 

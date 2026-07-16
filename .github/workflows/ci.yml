@@ -37,12 +37,14 @@ jobs:
           --health-timeout 5s
           --health-retries 10
 
+    # The suite reads only TEST_PG_*, so it can never be aimed at a real database by a
+    # stray variable. CI's Postgres service is on the standard port; the local test
+    # compose uses 5433.
     env:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres_ci_password
       TEST_PG_HOST: localhost
       TEST_PG_PORT: 5432
-      REDIS_URL: redis://localhost:6379
+      TEST_PG_USER: postgres
+      TEST_PG_PASSWORD: postgres_ci_password
 
     steps:
       - uses: actions/checkout@v4
@@ -58,5 +60,7 @@ jobs:
         run: npx tsc -p apps/api/tsconfig.json --noEmit
 
       # Runs last so a failure here is unambiguous: the tenant boundary broke.
+      # test:ci, not test — the local `test` script spins up its own Postgres container,
+      # which CI already provides as a service.
       - name: Test
-        run: npm test --workspace=api
+        run: npm run test:ci
