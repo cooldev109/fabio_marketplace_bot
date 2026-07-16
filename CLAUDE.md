@@ -72,7 +72,13 @@ Code, comments, commits, and docs in **English**. The client communicates in Por
 
 **Live at https://youshops.cloud** — Caddy (auto Let's Encrypt TLS) → api → postgres/redis, all on the Hostinger VPS. Deploy with `npm run deploy`. See [docs/deployment.md](docs/deployment.md).
 
-**W1 complete (backend).** 44 tests passing, typecheck clean, API verified end-to-end over public HTTPS.
+**W1 + W2 complete (backend).** 144 tests passing, typecheck clean, API verified end-to-end over public HTTPS.
+
+W2 built the catalog layer: one `DataSource` interface, adapters behind it (feed / spreadsheet / fake), incremental sync, and the stable-vs-volatile split. Read [docs/adr/002-adapter-layer.md](docs/adr/002-adapter-layer.md) before touching anything in `src/catalog`.
+
+- **Never add a method to `CatalogAdapter` to make a platform fit.** Three methods is the contract; widening it kills the "days per adapter" economics.
+- **`tests/catalog/contract.test.ts` runs against every adapter, unmodified.** A new adapter is done when it passes.
+- Search is literal (ILIKE) until W3 adds semantic retrieval. That is deliberate — faking it now would produce a retrieval number that lies.
 
 Run tests with `npm test` from the repo root — it spins up its own throwaway Postgres on 5433 and tears it down. Never point the suite at the dev or production database; it drops and recreates its schema on every run.
 
@@ -84,6 +90,6 @@ Built: Docker Compose (Postgres 16 + Redis 7, bound to localhost only), migratio
 
 **Not done in W1:** the React frontend. The backend and the isolation guarantee were the week's substance; the UI was deferred rather than rushed. `apps/web` does not exist yet.
 
-**Next:** W2 — adapter layer and catalog ingestion. See [docs/dev-prompts.md](docs/dev-prompts.md).
+**Next:** W3 — hybrid retrieval + agent loop + widget. The highest-risk week: it decides whether the product works. Build the 30-query eval set FIRST and report the real hit rate as a number. See [docs/dev-prompts.md](docs/dev-prompts.md).
 
 **Blocked on client:** reissued Anthropic API key (needed before W2 agent work), Meta Business verification, pilot merchant identity + feed URL. See [docs/credentials.md](docs/credentials.md).
