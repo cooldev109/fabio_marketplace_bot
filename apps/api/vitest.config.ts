@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
 
 // Tests run against a real PostgreSQL. The isolation guarantees under test are enforced
@@ -26,6 +27,15 @@ process.env.APP_DB_PASSWORD = appPassword;
 process.env.DATABASE_URL = `postgres://${appUser}:${appPassword}@${host}:${port}/${testDb}`;
 process.env.REDIS_URL = `redis://${host}:6379`;
 process.env.SESSION_SECRET = 'test_session_secret_at_least_32_characters_long';
+
+// The ONE value the agent eval needs from the real environment. Everything else stays
+// isolated — the suite must never be able to reach the dev or production database, but
+// it does need a real key to make real Claude calls (mocking the model would prove
+// nothing about whether the agent refuses to sell a refrigerator).
+if (!process.env.ANTHROPIC_API_KEY && existsSync('../../.env')) {
+  const match = readFileSync('../../.env', 'utf8').match(/^ANTHROPIC_API_KEY=(.+)$/m);
+  if (match) process.env.ANTHROPIC_API_KEY = match[1]!.trim();
+}
 
 export default defineConfig({
   test: {
