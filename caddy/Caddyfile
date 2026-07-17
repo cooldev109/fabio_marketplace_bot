@@ -84,6 +84,14 @@ widget.youshops.cloud {
 		-Server
 	}
 
+	# widget.js is loaded cross-origin from every merchant's site by definition — that is
+	# what an embed script is. This CORS header is on the SCRIPT only; the API's own
+	# origin allowlist (widget/service.ts) is the actual access control.
+	header /widget.js {
+		Access-Control-Allow-Origin "*"
+		Cache-Control "public, max-age=300"
+	}
+
 	root * /srv/public
 	try_files {path} /index.html
 	file_server

@@ -21,6 +21,12 @@ COPY --from=build /app/apps/api/dist apps/api/dist
 # relative to itself.
 COPY apps/api/migrations apps/api/migrations
 
+# The embedding model cache. This directory must EXIST and be node-owned in the image:
+# Docker mounts a named volume with the ownership of the image path underneath it, so an
+# absent path yields a root-owned volume the non-root process cannot write. Symptom is an
+# EACCES on the first embed, in production only.
+RUN mkdir -p /home/node/.cache/transformers && chown -R node:node /home/node/.cache
+
 # Never run as root. A container escape should not start with uid 0.
 USER node
 

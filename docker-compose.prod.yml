@@ -53,6 +53,12 @@ services:
       REDIS_URL: redis://redis:6379
       SESSION_SECRET: ${SESSION_SECRET}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      EMBEDDING_CACHE_DIR: /home/node/.cache/transformers
+    volumes:
+      # The embedding model (~120MB) downloads on first use. Without this it re-downloads
+      # on every container start, and the default cache path is unwritable for the
+      # non-root user anyway.
+      - model_cache:/home/node/.cache/transformers
     # No ports. The API is reachable only through Caddy — port 3000 must never be
     # exposed directly, or it would bypass TLS and the security headers.
     depends_on:
@@ -90,3 +96,4 @@ services:
 volumes:
   caddy_data:
   caddy_config:
+  model_cache:

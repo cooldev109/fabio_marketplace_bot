@@ -11,6 +11,7 @@ import {
   verifyPassword,
   type User,
 } from './auth/service.js';
+import { registerWidgetRoutes } from './widget/routes.js';
 import {
   createOrganization,
   getMembership,
@@ -54,6 +55,11 @@ export function buildApp(): FastifyInstance {
     }
     return reply.status(status).send({ error: error.message ?? 'request_failed' });
   });
+
+  // Public, unauthenticated, cross-origin. Registered before the authenticated routes so
+  // its own key/origin checks are unmistakably its own — nothing here shares the session
+  // cookie path.
+  registerWidgetRoutes(app);
 
   app.get('/health', async () => ({ status: 'ok' }));
 

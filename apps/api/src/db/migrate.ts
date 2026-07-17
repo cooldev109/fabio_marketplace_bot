@@ -85,6 +85,11 @@ async function grantAppPrivileges(client: pg.Client): Promise<void> {
   await client.query(`GRANT USAGE ON SCHEMA public TO ${role}`);
   await client.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ${role}`);
   await client.query(`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${role}`);
+  // Migrations REVOKE their SECURITY DEFINER functions from PUBLIC and rely on this to
+  // hand execute rights to the app role alone. Keep SECURITY DEFINER functions narrow —
+  // each one is a deliberate hole in RLS, and this grant is what opens it. Today there is
+  // exactly one (resolve_widget_key: public key -> organization id, nothing else).
+  await client.query(`GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO ${role}`);
   // No DDL, no schema ownership. The app can read and write rows; it cannot drop a
   // policy or a table.
   await client.query(`REVOKE ALL ON schema_migrations FROM ${role}`);

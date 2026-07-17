@@ -97,6 +97,12 @@ Built: Docker Compose (Postgres 16 + Redis 7, bound to localhost only), migratio
 - Run it with `npm run eval` — it is excluded from `npm test` because it embeds 10k products (~5 min).
 - **Retrieval cannot judge relevance and must not try.** Valid vague queries and out-of-catalog junk occupy the same cosine-distance band (0.15) — measured, see the ADR. The agent judges; retrieval reports how it found things.
 
-**Still to do in W3:** agent loop (must own the nonexistent-query judgement — 4/30 eval misses are waiting on it), widget.
+**W3 complete.** Agent loop + widget live. The exit criterion is met: a stranger types "algo pra sala pequena e clara" at the widget over public HTTPS and gets a real, in-stock, live-priced product.
+
+- **The agent judges relevance; retrieval never does.** `src/agent/prompt.ts` rules are not stylistic — each exists because a measurement proved the model would otherwise get it wrong. Read ADR-003 before editing them.
+- **Terminal action IS a tool call** (`answer`/`ask_clarification`/`handoff`). That makes invariant 5 structural: `sources` is required on `answer`, and the loop drops any SKU not actually retrieved.
+- **Measured cost: ~$0.017/turn** (Opus 4.8). A 6-turn conversation ≈ $0.10. This is the floor the subscription price must clear — surface it before plans are priced.
+- Agent eval spends real money: `npm run eval:agent`, excluded from `npm test`.
+- The widget is the first PUBLIC surface. Key + origin allowlist + per-session cap + per-day cap. W4 replaces the crude daily cap with real cost control.
 
 **Blocked on client:** reissued Anthropic API key (needed before W2 agent work), Meta Business verification, pilot merchant identity + feed URL. See [docs/credentials.md](docs/credentials.md).

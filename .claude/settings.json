@@ -4,7 +4,20 @@
       "Bash(dig +short youshops.cloud A)",
       "Bash(dig +short www.youshops.cloud A)",
       "Bash(dig +short youshops.cloud NS)",
-      "Bash(dig +short youshops.cloud SOA)"
+      "Bash(dig +short youshops.cloud SOA)",
+      "Bash(npx tsc *)",
+      "Bash(npm test *)",
+      "Bash(npx vitest *)",
+      "Bash(npx tsx *)",
+      "Bash(rm -f /tmp/j)",
+      "Bash(curl -sS -c /tmp/j --max-time 20 -X POST https://api.youshops.cloud/auth/signup -H 'Content-Type: application/json' -d '{\"email\":\"casabella@youshops.cloud\",\"password\":\"uma-senha-real-forte\",\"name\":\"Casa Bella\"}')",
+      "Bash(curl -sS -b /tmp/j --max-time 20 -X POST https://api.youshops.cloud/organizations -H 'Content-Type: application/json' -d '{\"name\":\"Casa Bella Móveis\",\"planCode\":\"professional\"}')",
+      "Bash(docker compose *)",
+      "Bash(python3 -)",
+      "Bash(npm run *)",
+      "Bash(docker volume *)",
+      "Bash(git add *)",
+      "Bash(git commit *)"
     ]
   }
 }
