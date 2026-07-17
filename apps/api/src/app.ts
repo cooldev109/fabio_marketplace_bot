@@ -11,6 +11,7 @@ import {
   verifyPassword,
   type User,
 } from './auth/service.js';
+import { registerOnboardingRoutes } from './onboarding/routes.js';
 import { registerWidgetRoutes } from './widget/routes.js';
 import {
   createOrganization,
@@ -149,6 +150,9 @@ export function buildApp(): FastifyInstance {
     const { id } = req.params as { id: string };
     return { organization: await getOrganization(id), role: req.membershipRole };
   });
+
+  // Everything a merchant configures. Same auth + membership guard as the routes above.
+  registerOnboardingRoutes(app, requireMembership, requireAuth);
 
   app.patch('/organizations/:id/plan', { preHandler: [requireAuth, requireMembership] }, async (req, reply) => {
     const { id } = req.params as { id: string };

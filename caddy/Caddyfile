@@ -51,6 +51,14 @@ api.youshops.cloud {
 # and states its own status — rather than failing a TLS handshake, which looks like a
 # broken domain rather than an unbuilt feature.
 # ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# app.youshops.cloud — the merchant dashboard (W5).
+#
+# The API is proxied under /api on the SAME ORIGIN as the app. That is deliberate: a
+# dashboard on app.* calling an API on api.* is cross-origin, which forces the session
+# cookie to SameSite=None and drags in CORS — a whole class of bugs bought for nothing.
+# Same origin, and the cookie simply works.
+# ---------------------------------------------------------------------------
 app.youshops.cloud {
 	import security_headers
 	import logging
@@ -60,8 +68,19 @@ app.youshops.cloud {
 		reverse_proxy api:3000
 	}
 
+	handle /api {
+		redir * /api/ permanent
+	}
+
+	handle /api/* {
+		uri strip_prefix /api
+		reverse_proxy api:3000
+	}
+
+	# The SPA. try_files sends every unknown path to index.html so client-side state
+	# survives a refresh.
 	handle {
-		root * /srv/public
+		root * /srv/public/app
 		try_files {path} /index.html
 		file_server
 	}

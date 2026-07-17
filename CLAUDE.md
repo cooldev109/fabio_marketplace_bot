@@ -88,7 +88,12 @@ Built: Docker Compose (Postgres 16 + Redis 7, bound to localhost only), migratio
 - `apps/api/tests/isolation.test.ts` is the W1 exit criterion. Extend it with every feature that touches merchant data; never weaken it to make a test pass.
 - Data-plane tables must go through `withTenant()`. There is no other supported path.
 
-**Not done in W1:** the React frontend. The backend and the isolation guarantee were the week's substance; the UI was deferred rather than rushed. `apps/web` does not exist yet.
+**W5 in progress.** `apps/web` exists — React SPA at https://app.youshops.cloud. Guided onboarding (loja → catálogo → informações → teste → publicar) + dashboard (situação, informações, regras, gaps, instalação).
+
+- **Served SAME-ORIGIN with its API** (Caddy proxies `/api` on app.*). A dashboard on app.* calling api.* is cross-origin, which forces `SameSite=None` and CORS — a class of bugs bought for nothing.
+- **The readiness score must be able to FAIL.** Verified: an untouched shop scores 32% and cannot publish; a finished one scores 100%. A score that always says "pronto" is worse than no score.
+- Build with `npm run build --workspace=web` → outputs to `public/app/`, which Caddy already serves.
+- **Still to do in W5: the human test.** Hand onboarding to a non-technical stranger, watch, do not coach. If they cannot finish alone the milestone is not done, whatever CI says.
 
 **W3 in progress.** Hybrid retrieval done and measured: **87% overall (26/30)** on the eval set, p95 74ms. Read [docs/adr/003-retrieval.md](docs/adr/003-retrieval.md) before touching `src/catalog/retrieval.ts` or `embeddings.ts`.
 

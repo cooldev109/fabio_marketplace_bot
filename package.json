@@ -20,7 +20,8 @@
     "deploy:ps": "docker compose -f docker-compose.yml -f docker-compose.prod.yml ps",
     "eval": "docker compose -f docker-compose.test.yml up -d --wait && npm run eval --workspace=api; ec=$?; docker compose -f docker-compose.test.yml down -v > /dev/null 2>&1; exit $ec",
     "eval:agent": "docker compose -f docker-compose.test.yml up -d --wait && npm run eval:agent --workspace=api; ec=$?; docker compose -f docker-compose.test.yml down -v > /dev/null 2>&1; exit $ec",
-    "eval:adversarial": "docker compose -f docker-compose.test.yml up -d --wait && npm run eval:adversarial --workspace=api; ec=$?; docker compose -f docker-compose.test.yml down -v > /dev/null 2>&1; exit $ec"
+    "eval:adversarial": "docker compose -f docker-compose.test.yml up -d --wait && npm run eval:adversarial --workspace=api; ec=$?; docker compose -f docker-compose.test.yml down -v > /dev/null 2>&1; exit $ec",
+    "dev:web": "npm run dev --workspace=web"
   },
   "engines": {
     "node": ">=22"
