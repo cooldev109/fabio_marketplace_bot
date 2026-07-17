@@ -1,13 +1,22 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { config } from '../config.js';
+import { assertWithinBudget, recordSpend } from './budget.js';
 import { addUsage, costUsd, emptyUsage, type TokenUsage } from './cost.js';
 import { AGENT_VERSION, buildSystemPrompt, type AgentConfig } from './prompt.js';
+import { listRules, recordGap, renderRules } from './rules.js';
 import { AGENT_TOOLS, executeTool, TERMINAL_TOOLS, type ToolContext } from './tools.js';
 
 export type ActionType = 'answer' | 'ask' | 'execute' | 'handoff';
 
 export interface AgentTurn {
   actionType: ActionType;
+  /**
+   * What the customer wanted and could not get. The agent reports this itself rather than
+   * us inferring it from an empty search — measured: it often refuses an obviously
+   * out-of-catalog request WITHOUT searching, which is efficient but left us blind to the
+   * demand. "14 customers asked for a bathtub" is a merchandising signal, not an error.
+   */
+  unavailableRequest?: string | null;
   /** What the customer sees. */
   message: string;
   /** SKUs the answer relies on. Always a subset of what was actually retrieved. */
@@ -32,6 +41,10 @@ export interface RunOptions {
   effort?: 'low' | 'medium' | 'high';
   maxIterations?: number;
   apiKey?: string;
+  /** For gap recording. Null when running outside a recorded conversation (evals). */
+  conversationId?: string | null;
+  /** Skips the budget check. ONLY for tests that are measuring cost, never for a channel. */
+  skipBudgetCheck?: boolean;
 }
 
 const MODEL = 'claude-opus-4-8';
@@ -57,10 +70,24 @@ export async function runAgentTurn(opts: RunOptions): Promise<AgentTurn> {
   const apiKey = opts.apiKey ?? config.ANTHROPIC_API_KEY;
   if (!apiKey) throw new Error('ANTHROPIC_API_KEY is not configured');
 
-  const client = new Anthropic({ apiKey });
-  const ctx: ToolContext = { organizationId: opts.organizationId, retrievedSkus: new Set() };
+  // BEFORE any spend. Throws BudgetExceededError, which the channel turns into a polite
+  // message rather than a broken conversation.
+  if (!opts.skipBudgetCheck) await assertWithinBudget(opts.organizationId);
 
-  const system = buildSystemPrompt(opts.agentConfig);
+  const client = new Anthropic({ apiKey });
+  const ctx: ToolContext = {
+    organizationId: opts.organizationId,
+    retrievedSkus: new Set(),
+    emptySearches: [],
+  };
+
+  // Merchant rules render into the prompt below the platform's own safety rules, so a
+  // merchant rule constrains the agent further but can never loosen it.
+  const rules = await listRules(opts.organizationId);
+  const system = buildSystemPrompt({
+    ...opts.agentConfig,
+    instructions: [opts.agentConfig.instructions, renderRules(rules)].filter(Boolean).join('\n\n') || null,
+  });
   const messages: Anthropic.MessageParam[] = opts.messages.map((m) => ({
     role: m.role,
     content: m.content,
@@ -109,11 +136,13 @@ export async function runAgentTurn(opts: RunOptions): Promise<AgentTurn> {
     const terminal = toolUses.find((t) => TERMINAL_TOOLS.has(t.name));
     if (terminal) {
       toolsInvoked.push(terminal.name);
-      return finishTurn(terminal, ctx, {
+      const turn = finishTurn(terminal, ctx, {
         usage,
         toolsInvoked,
         latencyMs: Date.now() - startedAt,
       });
+      await settle(opts, ctx, turn);
+      return turn;
     }
 
     // Retrieval tools: execute all of them, return every result in ONE user message.
@@ -144,7 +173,7 @@ export async function runAgentTurn(opts: RunOptions): Promise<AgentTurn> {
   }
 
   // Ran out of iterations without a terminal action. A human is the honest outcome.
-  return {
+  const fallback: AgentTurn = {
     actionType: 'handoff',
     message: 'Vou te transferir para um atendente pra te ajudar melhor com isso.',
     sourceSkus: [],
@@ -158,6 +187,39 @@ export async function runAgentTurn(opts: RunOptions): Promise<AgentTurn> {
     model: MODEL,
     latencyMs: Date.now() - startedAt,
   };
+  await settle(opts, ctx, fallback);
+  return fallback;
+}
+
+/**
+ * Runs on EVERY exit path, including the iteration-limit fallback.
+ *
+ * Spend is recorded even when the turn failed — the tokens were bought regardless, and a
+ * budget that only counts successful turns is a budget an infinite loop can walk past.
+ */
+async function settle(opts: RunOptions, ctx: ToolContext, turn: AgentTurn): Promise<void> {
+  await recordSpend(opts.organizationId, turn.costUsd);
+
+  // Two sources, because they catch different things:
+  //
+  //  - emptySearches: the agent looked and found nothing.
+  //  - unavailableRequest: the agent did not even look, because it already knew the shop
+  //    does not sell that. Measured — this is the COMMON case for obviously out-of-catalog
+  //    requests, and relying on empty searches alone recorded none of them.
+  //
+  // Both are W6's raw material and the spec's melhoria contínua. A question nobody logged
+  // is a question nobody can learn from.
+  const gaps = new Set<string>(ctx.emptySearches);
+  if (turn.unavailableRequest) gaps.add(turn.unavailableRequest);
+
+  for (const query of gaps) {
+    await recordGap(
+      opts.organizationId,
+      opts.conversationId ?? null,
+      query,
+      turn.actionType === 'handoff' ? 'no_match_handed_off' : 'no_match',
+    );
+  }
 }
 
 function finishTurn(
@@ -191,6 +253,7 @@ function finishTurn(
         sourceSkus: verified,
         confidence: clampConfidence(input.confidence),
         isApproximate: Boolean(input.is_approximate),
+        unavailableRequest: input.unavailable_request ? String(input.unavailable_request) : null,
         reason:
           verified.length < claimed.length
             ? `Dropped ${claimed.length - verified.length} unretrieved SKU(s) from sources: ${claimed

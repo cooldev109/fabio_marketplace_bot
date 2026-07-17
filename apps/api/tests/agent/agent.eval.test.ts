@@ -74,6 +74,10 @@ async function ask(text: string, history: Array<{ role: 'user' | 'assistant'; co
     organizationId: orgId,
     agentConfig: AGENT_CONFIG,
     messages: [...history, { role: 'user', content: text }],
+    // This suite measures agent behaviour, not budget enforcement — that is
+    // adversarial.eval.test.ts's job. Without this, a long suite trips the plan limit
+    // partway and the remaining tests fail for a reason that has nothing to do with them.
+    skipBudgetCheck: true,
   });
   spend.push(turn.costUsd);
   console.log(

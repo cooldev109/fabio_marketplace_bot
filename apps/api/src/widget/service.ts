@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { BudgetExceededError } from '../agent/budget.js';
 import { runAgentTurn, type AgentTurn } from '../agent/loop.js';
 import { loadHistory, recordTurn, startConversation } from '../agent/recorder.js';
 import { pool } from '../db/pool.js';
@@ -153,14 +154,30 @@ export async function sendMessage(
 
   const history = await loadHistory(config.organizationId, session.conversation_id);
 
-  const turn = await runAgentTurn({
-    organizationId: config.organizationId,
-    agentConfig: {
-      merchantName: await merchantName(config.organizationId),
-      instructions: config.agentInstructions,
-    },
-    messages: [...history, { role: 'user', content: trimmed }],
-  });
+  let turn: AgentTurn;
+  try {
+    turn = await runAgentTurn({
+      organizationId: config.organizationId,
+      agentConfig: {
+        merchantName: await merchantName(config.organizationId),
+        instructions: config.agentInstructions,
+      },
+      messages: [...history, { role: 'user', content: trimmed }],
+      conversationId: session.conversation_id,
+    });
+  } catch (err) {
+    if (err instanceof BudgetExceededError) {
+      // The merchant is out of budget. The CUSTOMER did nothing wrong and must not see a
+      // billing error — a 429 with a merchant's cost problem in it, on a merchant's own
+      // storefront, is worse than the outage it is reporting.
+      throw new WidgetError(
+        'O atendimento automático está temporariamente indisponível.',
+        503,
+        'agent_unavailable',
+      );
+    }
+    throw err;
+  }
 
   await recordTurn(config.organizationId, session.conversation_id, trimmed, turn);
 

@@ -11,7 +11,8 @@
     "test:watch": "vitest",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "eval": "vitest run tests/catalog/eval.test.ts",
-    "eval:agent": "vitest run tests/agent/agent.eval.test.ts"
+    "eval:agent": "vitest run tests/agent/agent.eval.test.ts",
+    "eval:adversarial": "vitest run tests/agent/adversarial.eval.test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.112.0",

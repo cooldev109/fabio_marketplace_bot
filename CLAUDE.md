@@ -97,6 +97,13 @@ Built: Docker Compose (Postgres 16 + Redis 7, bound to localhost only), migratio
 - Run it with `npm run eval` — it is excluded from `npm test` because it embeds 10k products (~5 min).
 - **Retrieval cannot judge relevance and must not try.** Valid vague queries and out-of-catalog junk occupy the same cosine-distance band (0.15) — measured, see the ADR. The agent judges; retrieval reports how it found things.
 
+**W4 in progress.** Cost control, rules, knowledge base, gap detection, adversarial suite. **Adversarial: 16/16. Retrieval held at 87% — the rails cost nothing.**
+
+- **Per-org monthly budget enforced before any spend** (`src/agent/budget.ts`), against the plan's `monthly_ai_cost_limit_usd`. A rolling counter, not a SUM — the busiest tenant must not get the slowest check.
+- **Merchant rules are the answer to the flow-editor question.** `src/agent/rules.ts` — the merchant writes a constraint in their own words; the agent applies judgement. If anything there grows conditions, sequencing, or a graph, it has become the thing the client rejected.
+- **Gaps are reported by the agent, not inferred.** Measured: it refuses obviously out-of-catalog requests WITHOUT searching, so empty-search detection recorded none of them. `unavailable_request` on the answer tool captures the demand signal.
+- Run: `npm run eval:adversarial` (real money).
+
 **W3 complete.** Agent loop + widget live. The exit criterion is met: a stranger types "algo pra sala pequena e clara" at the widget over public HTTPS and gets a real, in-stock, live-priced product.
 
 - **The agent judges relevance; retrieval never does.** `src/agent/prompt.ts` rules are not stylistic — each exists because a measurement proved the model would otherwise get it wrong. Read ADR-003 before editing them.

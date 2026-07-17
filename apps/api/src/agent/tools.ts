@@ -1,5 +1,6 @@
 import { dataSource } from '../catalog/dataSource.js';
 import { retrieve } from '../catalog/retrieval.js';
+import { searchKnowledge } from './rules.js';
 
 /**
  * The agent's tools.
@@ -88,6 +89,23 @@ export const GET_ORDER_STATUS = {
  * argument — an unsourced answer becomes impossible to express rather than merely
  * discouraged (CLAUDE.md invariant 5).
  */
+export const SEARCH_KNOWLEDGE = {
+  name: 'search_knowledge',
+  description:
+    'Search the merchant knowledge base — delivery, returns, payment, opening hours, ' +
+    'warranty, anything that is not a product. Call this whenever the customer asks ' +
+    'about how the shop works rather than about a specific item. You have no knowledge ' +
+    'of this merchant policies of your own; if this returns nothing, say you will check ' +
+    'rather than inventing a policy.',
+  input_schema: {
+    type: 'object' as const,
+    properties: {
+      query: { type: 'string', description: "The customer's question, in Portuguese." },
+    },
+    required: ['query'],
+  },
+};
+
 export const ANSWER = {
   name: 'answer',
   description:
@@ -124,6 +142,15 @@ export const ANSWER = {
         description:
           'True when you are offering a near-match rather than what was asked for. If ' +
           'this is true, your message MUST say so plainly to the customer.',
+      },
+      unavailable_request: {
+        type: 'string',
+        description:
+          'Set this ONLY when you told the customer the shop does not sell or cannot ' +
+          'answer what they asked for. Put what they actually wanted, in a few words ' +
+          '("banheira de hidromassagem", "parcelamento sem juros"). This is how the shop ' +
+          'owner learns what customers keep asking for and cannot get — it is one of the ' +
+          'most valuable things you produce, so do not skip it when you say no.',
       },
     },
     required: ['message', 'source_skus', 'confidence', 'is_approximate'],
@@ -175,6 +202,7 @@ export const HANDOFF = {
 
 export const AGENT_TOOLS = [
   SEARCH_PRODUCTS,
+  SEARCH_KNOWLEDGE,
   GET_PRICE_AND_STOCK,
   GET_ORDER_STATUS,
   ANSWER,
@@ -188,6 +216,11 @@ export interface ToolContext {
   organizationId: string;
   /** Every SKU the agent has actually seen. An answer cannot cite outside this set. */
   retrievedSkus: Set<string>;
+  /**
+   * Searches that came back empty. A question the agent could not answer is the raw
+   * material for W6 enrichment — recorded rather than silently absorbed.
+   */
+  emptySearches: string[];
 }
 
 export async function executeTool(
@@ -204,6 +237,7 @@ export async function executeTool(
       });
 
       for (const p of result.products) ctx.retrievedSkus.add(p.sku);
+      if (result.products.length === 0) ctx.emptySearches.push(String(input.query ?? ''));
 
       return {
         // Shaped for the model, not for a database. Deliberately no price, no stock —
@@ -225,6 +259,19 @@ export async function executeTool(
             : result.products.length === 0
               ? 'Nothing matched. This merchant may not sell this at all — say so rather than offering something unrelated.'
               : undefined,
+      };
+    }
+
+    case 'search_knowledge': {
+      const query = String(input.query ?? '');
+      const entries = await searchKnowledge(ctx.organizationId, query);
+      if (entries.length === 0) ctx.emptySearches.push(query);
+      return {
+        entries: entries.map((e) => ({ question: e.question, answer: e.answer, topic: e.topic })),
+        note:
+          entries.length === 0
+            ? 'The merchant has not documented this. Do not invent a policy — say you will check.'
+            : undefined,
       };
     }
 
