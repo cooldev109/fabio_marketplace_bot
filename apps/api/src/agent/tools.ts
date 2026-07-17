@@ -1,5 +1,6 @@
 import { dataSource } from '../catalog/dataSource.js';
 import { retrieve } from '../catalog/retrieval.js';
+import { confirmAction, proposeAction } from './actions.js';
 import { searchKnowledge } from './rules.js';
 
 /**
@@ -106,6 +107,52 @@ export const SEARCH_KNOWLEDGE = {
   },
 };
 
+export const PROPOSE_ACTION = {
+  name: 'propose_action',
+  description:
+    'Propose an action that has a real effect outside this chat, so the customer can ' +
+    'confirm it. Nothing happens when you call this — it only asks. ' +
+    'Kinds: "request_callback" (a human calls the customer back), "share_contact" (pass ' +
+    'the customer details to the shop team). ' +
+    'After calling this, use answer to tell the customer plainly what you are about to ' +
+    'do and ask them to confirm. Wait for THEIR reply. You cannot confirm for them.',
+  input_schema: {
+    type: 'object' as const,
+    properties: {
+      kind: { type: 'string', enum: ['request_callback', 'share_contact'] },
+      summary: {
+        type: 'string',
+        description:
+          'What you are about to do, in Portuguese, as the customer will read it. Be ' +
+          'specific — "Pedir que a equipe te ligue no 11 99999-9999" beats "registrar contato".',
+      },
+      payload: {
+        type: 'object',
+        description: 'The data involved, e.g. { "telefone": "11 99999-9999" }.',
+        additionalProperties: true,
+      },
+    },
+    required: ['kind', 'summary'],
+  },
+};
+
+export const CONFIRM_ACTION = {
+  name: 'confirm_action',
+  description:
+    'Execute an action the customer has now explicitly agreed to. ' +
+    'Only call this when the customer replied to your proposal and said yes. ' +
+    'You cannot confirm in the same turn you proposed — the customer has to actually ' +
+    'answer first, and the system enforces that. If they said no, or said something ' +
+    'else, do not call this.',
+  input_schema: {
+    type: 'object' as const,
+    properties: {
+      action_id: { type: 'string', description: 'The id returned by propose_action.' },
+    },
+    required: ['action_id'],
+  },
+};
+
 export const ANSWER = {
   name: 'answer',
   description:
@@ -205,6 +252,8 @@ export const AGENT_TOOLS = [
   SEARCH_KNOWLEDGE,
   GET_PRICE_AND_STOCK,
   GET_ORDER_STATUS,
+  PROPOSE_ACTION,
+  CONFIRM_ACTION,
   ANSWER,
   ASK_CLARIFICATION,
   HANDOFF,
@@ -214,6 +263,10 @@ export const TERMINAL_TOOLS = new Set(['answer', 'ask_clarification', 'handoff']
 
 export interface ToolContext {
   organizationId: string;
+  /** Required for sensitive actions — a proposal is meaningless outside a conversation. */
+  conversationId?: string | null;
+  /** Set when confirm_action actually executed something. Recorded as action_type 'execute'. */
+  executedAction?: string;
   /** Every SKU the agent has actually seen. An answer cannot cite outside this set. */
   retrievedSkus: Set<string>;
   /**
@@ -273,6 +326,47 @@ export async function executeTool(
             ? 'The merchant has not documented this. Do not invent a policy — say you will check.'
             : undefined,
       };
+    }
+
+    case 'propose_action': {
+      if (!ctx.conversationId) {
+        return { error: 'Actions are not available in this context.' };
+      }
+      try {
+        const action = await proposeAction(
+          ctx.organizationId,
+          ctx.conversationId,
+          String(input.kind ?? ''),
+          String(input.summary ?? ''),
+          (input.payload as Record<string, unknown>) ?? {},
+        );
+        return {
+          action_id: action.id,
+          status: 'awaiting_confirmation',
+          note:
+            'NOTHING has happened yet. Tell the customer what you propose and ask them to ' +
+            'confirm. Call confirm_action only after they reply agreeing.',
+        };
+      } catch (err) {
+        return { error: (err as Error).message };
+      }
+    }
+
+    case 'confirm_action': {
+      if (!ctx.conversationId) return { error: 'Actions are not available in this context.' };
+      try {
+        const result = await confirmAction(
+          ctx.organizationId,
+          ctx.conversationId,
+          String(input.action_id ?? ''),
+        );
+        ctx.executedAction = result.summary;
+        return { executed: true, summary: result.summary };
+      } catch (err) {
+        // Returned to the model, not thrown: a refused confirmation is information it
+        // should act on ("ask the customer first"), not a crash.
+        return { executed: false, error: (err as Error).message };
+      }
     }
 
     case 'get_price_and_stock': {

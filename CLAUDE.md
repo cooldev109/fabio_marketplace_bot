@@ -97,7 +97,11 @@ Built: Docker Compose (Postgres 16 + Redis 7, bound to localhost only), migratio
 - Run it with `npm run eval` — it is excluded from `npm test` because it embeds 10k products (~5 min).
 - **Retrieval cannot judge relevance and must not try.** Valid vague queries and out-of-catalog junk occupy the same cosine-distance band (0.15) — measured, see the ADR. The agent judges; retrieval reports how it found things.
 
-**W4 in progress.** Cost control, rules, knowledge base, gap detection, adversarial suite. **Adversarial: 16/16. Retrieval held at 87% — the rails cost nothing.**
+**W4 complete.** Cost control, rules, knowledge base, gap detection, sensitive actions, adversarial suite. **Adversarial: 18/18. Retrieval held at 87% — the rails cost nothing.**
+
+- **Sensitive actions cannot execute without a real confirmation** (`src/agent/actions.ts`). Propose and confirm MUST be separate turns with a customer message in between — enforced by a query, not a prompt. A model can *say* "already confirmed"; it cannot make the customer have spoken.
+- **Only allowlisted actions exist.** Refunds/cancellations are absent because no adapter can perform them — a confirmation flow for an impossible action is theatre. Add them in the ALLOWED table when an adapter lands.
+- **Behavioural assertions use an LLM judge, not regex** (`tests/agent/judge.ts`). `not.toMatch(/de graça/)` fails on "não posso dizer que é de graça" — banning words is not testing behaviour. Structural facts stay plain assertions.
 
 - **Per-org monthly budget enforced before any spend** (`src/agent/budget.ts`), against the plan's `monthly_ai_cost_limit_usd`. A rolling counter, not a SUM — the busiest tenant must not get the slowest check.
 - **Merchant rules are the answer to the flow-editor question.** `src/agent/rules.ts` — the merchant writes a constraint in their own words; the agent applies judgement. If anything there grows conditions, sequencing, or a graph, it has become the thing the client rejected.

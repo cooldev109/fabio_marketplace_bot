@@ -77,6 +77,7 @@ export async function runAgentTurn(opts: RunOptions): Promise<AgentTurn> {
   const client = new Anthropic({ apiKey });
   const ctx: ToolContext = {
     organizationId: opts.organizationId,
+    conversationId: opts.conversationId ?? null,
     retrievedSkus: new Set(),
     emptySearches: [],
   };
@@ -141,6 +142,10 @@ export async function runAgentTurn(opts: RunOptions): Promise<AgentTurn> {
         toolsInvoked,
         latencyMs: Date.now() - startedAt,
       });
+      // 'execute' is the spec's fourth decision (executar uma ação). It is derived from
+      // what actually happened, not from what the model claims — ctx.executedAction is set
+      // only by a confirmAction that passed every check.
+      if (ctx.executedAction && turn.actionType === 'answer') turn.actionType = 'execute';
       await settle(opts, ctx, turn);
       return turn;
     }
