@@ -140,6 +140,32 @@ export async function computeReadiness(organizationId: string): Promise<Readines
     });
   }
 
+  // ---- Enrichment ------------------------------------------------------------
+  // Not blocking: an agent works on raw descriptions. But approved enrichment is what
+  // lets a thin catalog answer "algo pra sala pequena" — measured to double hit rate on
+  // a names-only catalog. So it is a real, honest lever the merchant should see.
+  const enrichment = await withTenant(organizationId, async (tx) => {
+    const { rows } = await tx.query<{ approved: number }>(
+      `SELECT count(*) FILTER (WHERE status IN ('approved','edited'))::int AS approved FROM product_enrichment`,
+    );
+    return rows[0]!.approved;
+  });
+
+  if (catalog.products > 0) {
+    const ratio = enrichment / catalog.products;
+    checks.push(
+      ratio >= 0.5
+        ? { id: 'enrichment', label: 'Fichas de produto', status: 'ok', detail: 'Seus produtos têm fichas que ajudam o atendente a recomendar.', action: null }
+        : {
+            id: 'enrichment',
+            label: 'Fichas de produto',
+            status: 'warn',
+            detail: 'Seus produtos ainda não têm fichas revisadas.',
+            action: 'Gere e aprove as fichas — elas fazem o atendente entender pra que serve cada produto, não só o nome.',
+          },
+    );
+  }
+
   // ---- Knowledge base --------------------------------------------------------
   const knowledge = await withTenant(organizationId, async (tx) => {
     const { rows } = await tx.query<{ n: number }>(

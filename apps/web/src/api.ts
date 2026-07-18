@@ -91,6 +91,13 @@ export interface Gap {
   reason: string;
   occurrences: number;
 }
+export interface CategoryReview {
+  category: string;
+  total: number;
+  pending: number;
+  approved: number;
+  samples: Array<{ sku: string; name: string; useCase: string; goodFor: string; notFor: string }>;
+}
 
 export const api = {
   signup: (email: string, password: string, name: string) =>
@@ -148,6 +155,16 @@ export const api = {
 
   test: (org: string, message: string) =>
     request<TestResult>(`/organizations/${org}/test`, { method: 'POST', body: JSON.stringify({ message }) }),
+
+  enrich: (org: string) => request<{ enriched: number; costUsd: number }>(`/organizations/${org}/enrich`, { method: 'POST' }),
+  review: (org: string) => request<{ categories: CategoryReview[] }>(`/organizations/${org}/review`),
+  approveCategory: (org: string, category: string) =>
+    request<{ approved: number }>(`/organizations/${org}/review/${encodeURIComponent(category)}/approve`, { method: 'POST' }),
+  categoryNote: (org: string, category: string, note: string) =>
+    request<{ ok: boolean }>(`/organizations/${org}/review/${encodeURIComponent(category)}/note`, {
+      method: 'POST',
+      body: JSON.stringify({ note }),
+    }),
 
   readiness: (org: string) => request<Readiness>(`/organizations/${org}/readiness`),
 };

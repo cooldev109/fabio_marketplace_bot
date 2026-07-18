@@ -6,7 +6,9 @@ import { addKnowledge, addRule, listGaps, listRules } from '../agent/rules.js';
 import { createSource, getActiveSource } from '../catalog/adapters/registry.js';
 import type { CatalogSourceRecord } from '../catalog/types.js';
 import { storeUpload } from '../catalog/adapters/spreadsheet.js';
+import { enrichPending } from '../catalog/enrichment.js';
 import { indexPending } from '../catalog/indexer.js';
+import { approveCategory, editEnrichment, reviewByCategory, setCategoryNote } from '../catalog/review.js';
 import { syncSource } from '../catalog/sync.js';
 import { withTenant } from '../db/tenant.js';
 import { createWidgetConfig } from '../widget/service.js';
@@ -223,6 +225,53 @@ export function registerOnboardingRoutes(
     } catch (err) {
       return reply.status(400).send({ error: 'test_failed', message: (err as Error).message });
     }
+  });
+
+  // ---- Enrichment --------------------------------------------------------------
+
+  app.post('/organizations/:id/enrich', guarded, async (req, reply) => {
+    // The platform does the heavy lifting; the merchant just triggers it. Bounded so a
+    // single click cannot start a 10k-product run that blocks the request — the UI polls
+    // the review screen as fichas land.
+    const result = await enrichPending(orgId(req), { limit: 500 });
+    return reply.send(result);
+  });
+
+  app.get('/organizations/:id/review', guarded, async (req) => ({
+    categories: await reviewByCategory(orgId(req)),
+  }));
+
+  app.post('/organizations/:id/review/:category/approve', guarded, async (req, reply) => {
+    const { category } = req.params as { category: string };
+    const approved = await approveCategory(orgId(req), decodeURIComponent(category));
+    // Approved fichas now shape search — re-embed the affected products so the improvement
+    // is live immediately, not on the next nightly sync.
+    await indexPending(orgId(req));
+    return reply.send({ approved });
+  });
+
+  app.post('/organizations/:id/review/:category/note', guarded, async (req, reply) => {
+    const { category } = req.params as { category: string };
+    const body = z.object({ note: z.string().min(3).max(500) }).parse(req.body);
+    await setCategoryNote(orgId(req), decodeURIComponent(category), body.note);
+    // The note reset this category's fichas to pending; regenerate them WITH the note.
+    await enrichPending(orgId(req), { limit: 500 });
+    return reply.status(201).send({ ok: true });
+  });
+
+  app.patch('/organizations/:id/enrichment/:productId', guarded, async (req, reply) => {
+    const { productId } = req.params as { productId: string };
+    const body = z
+      .object({
+        useCase: z.string().max(500),
+        goodFor: z.string().max(500),
+        notFor: z.string().max(500),
+        searchTerms: z.string().max(500),
+      })
+      .parse(req.body);
+    await editEnrichment(orgId(req), productId, body);
+    await indexPending(orgId(req));
+    return reply.status(204).send();
   });
 
   // ---- Readiness ---------------------------------------------------------------

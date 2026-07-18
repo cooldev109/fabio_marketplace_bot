@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { api, type Gap, type KnowledgeEntry, type Organization, type Readiness, type Rule } from './api';
+import { api, type CategoryReview, type Gap, type KnowledgeEntry, type Organization, type Readiness, type Rule } from './api';
 import { ReadinessCard } from './Onboarding';
 
-type Tab = 'status' | 'knowledge' | 'rules' | 'gaps' | 'widget';
+type Tab = 'status' | 'fichas' | 'knowledge' | 'rules' | 'gaps' | 'widget';
 
 export function Dashboard({ org, onLogout }: { org: Organization; onLogout: () => void }) {
   const [tab, setTab] = useState<Tab>('status');
@@ -21,6 +21,7 @@ export function Dashboard({ org, onLogout }: { org: Organization; onLogout: () =
         {(
           [
             ['status', 'Situação'],
+            ['fichas', 'Fichas'],
             ['knowledge', 'Informações'],
             ['rules', 'Regras'],
             ['gaps', 'O que perguntaram'],
@@ -34,11 +35,103 @@ export function Dashboard({ org, onLogout }: { org: Organization; onLogout: () =
       </div>
 
       {tab === 'status' && <StatusTab orgId={org.id} />}
+      {tab === 'fichas' && <FichasTab orgId={org.id} />}
       {tab === 'knowledge' && <KnowledgeTab orgId={org.id} />}
       {tab === 'rules' && <RulesTab orgId={org.id} />}
       {tab === 'gaps' && <GapsTab orgId={org.id} />}
       {tab === 'widget' && <WidgetTab orgId={org.id} />}
     </div>
+  );
+}
+
+/**
+ * The enrichment review, by category.
+ *
+ * "O lojista entra só pra revisar, e por categoria, não produto a produto. Corrige uma
+ * vez e vale pros 300 itens." One approve button per category, with sample fichas shown
+ * so the merchant sees exactly what they are accepting before they accept it.
+ */
+function FichasTab({ orgId }: { orgId: string }) {
+  const [categories, setCategories] = useState<CategoryReview[] | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const load = () => void api.review(orgId).then((r) => setCategories(r.categories)).catch(() => setCategories([]));
+  useEffect(load, [orgId]);
+
+  async function generate() {
+    setBusy('__generate__');
+    try {
+      await api.enrich(orgId);
+      load();
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function approve(category: string) {
+    setBusy(category);
+    try {
+      await api.approveCategory(orgId, category);
+      load();
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  if (!categories) return <div className="card"><p className="hint">Carregando...</p></div>;
+
+  const anyPending = categories.some((c) => c.pending > 0);
+  const nothingYet = categories.length === 0;
+
+  return (
+    <>
+      <div className="card">
+        <h2>Fichas de produto</h2>
+        <p className="sub" style={{ marginBottom: nothingYet ? 16 : 0 }}>
+          A gente lê seus produtos e escreve, pra cada um, pra que serve, pra quem combina e
+          quando não é a melhor escolha. Você revê por categoria e corrige uma vez só — vale
+          pra todos os produtos daquela categoria.
+        </p>
+        {(nothingYet || !anyPending) && (
+          <button onClick={generate} disabled={busy !== null}>
+            {busy === '__generate__' ? 'Gerando fichas...' : nothingYet ? 'Gerar fichas' : 'Gerar fichas dos produtos novos'}
+          </button>
+        )}
+      </div>
+
+      {categories.map((c) => (
+        <div key={c.category} className="card">
+          <div className="between" style={{ marginBottom: 12 }}>
+            <div>
+              <h2 style={{ marginBottom: 2 }}>{c.category}</h2>
+              <span className="hint" style={{ margin: 0 }}>
+                {c.approved} de {c.total} aprovadas
+                {c.pending > 0 && ` · ${c.pending} pra revisar`}
+              </span>
+            </div>
+            {c.pending > 0 && (
+              <button onClick={() => approve(c.category)} disabled={busy !== null}>
+                {busy === c.category ? 'Aprovando...' : `Aprovar ${c.pending}`}
+              </button>
+            )}
+          </div>
+
+          {c.samples.map((s) => (
+            <div key={s.sku} className="item">
+              <strong>{s.name}</strong>
+              <div className="check-detail" style={{ marginTop: 4 }}>
+                <div><span className="badge">serve pra</span> {s.useCase}</div>
+                <div style={{ marginTop: 2 }}><span className="badge">combina com</span> {s.goodFor}</div>
+                <div style={{ marginTop: 2 }}><span className="badge">evite quando</span> {s.notFor}</div>
+              </div>
+            </div>
+          ))}
+          {c.pending === 0 && c.samples.length === 0 && (
+            <div className="empty">Tudo revisado nesta categoria.</div>
+          )}
+        </div>
+      ))}
+    </>
   );
 }
 

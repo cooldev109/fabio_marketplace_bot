@@ -88,7 +88,14 @@ Built: Docker Compose (Postgres 16 + Redis 7, bound to localhost only), migratio
 - `apps/api/tests/isolation.test.ts` is the W1 exit criterion. Extend it with every feature that touches merchant data; never weaken it to make a test pass.
 - Data-plane tables must go through `withTenant()`. There is no other supported path.
 
-**W5 in progress.** `apps/web` exists — React SPA at https://app.youshops.cloud. Guided onboarding (loja → catálogo → informações → teste → publicar) + dashboard (situação, informações, regras, gaps, instalação).
+**W6 in progress.** Catalog enrichment. **Measured: enrichment doubled retrieval on a names-only catalog (2/6 → 4/6) and invents no facts.** Main eval unchanged at 87% — the enrichment JOIN costs nothing for un-enriched products.
+
+- **Enrichment is generated data in its own table** (`product_enrichment`), never mixed with what the merchant supplied — so a feed re-sync never wipes it, and "the merchant wrote this" is never confused with "the AI guessed this". Read the top of `migrations/006_enrichment.sql`.
+- **THE HARD CONSTRAINT: never invent a fact.** The engine may reason about use-cases but must not state a material/measurement/capacity absent from source. Verified live: it refuses and says *"não há informações de material... não é indicada para quem precisa dessas especificações"*. `tests/catalog/enrichment.eval.test.ts` asserts it.
+- **Only APPROVED/EDITED enrichment shapes search.** Pending fichas do not affect real customers. A merchant EDIT is never regenerated over.
+- **Review is by CATEGORY** (`src/catalog/review.ts`) — correct once, applies to all. Not product-by-product. Run: `npm run eval:enrichment` (real money).
+
+**W5 done.** `apps/web` exists — React SPA at https://app.youshops.cloud. Guided onboarding (loja → catálogo → informações → teste → publicar) + dashboard (situação, informações, regras, gaps, instalação).
 
 - **Served SAME-ORIGIN with its API** (Caddy proxies `/api` on app.*). A dashboard on app.* calling api.* is cross-origin, which forces `SameSite=None` and CORS — a class of bugs bought for nothing.
 - **The readiness score must be able to FAIL.** Verified: an untouched shop scores 32% and cannot publish; a finished one scores 100%. A score that always says "pronto" is worse than no score.

@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto';
 import { withTenant } from '../db/tenant.js';
-import { EMBEDDING_MODEL, embedDocuments, embeddableHash, embeddableText, toVectorLiteral } from './embeddings.js';
+import { EMBEDDING_MODEL, embedDocuments, embeddableText, toVectorLiteral } from './embeddings.js';
 import type { StableProduct } from './types.js';
 
 export interface IndexResult {
@@ -36,11 +37,18 @@ export async function indexPending(organizationId: string): Promise<IndexResult>
       attributes: Record<string, string>;
       source_hash: string | null;
       model: string | null;
+      enriched_text: string | null;
     }>(
       `SELECT p.id, p.sku, p.name, p.description, p.brand, p.category, p.attributes,
-              e.source_hash, e.model
+              e.source_hash, e.model,
+              -- Only APPROVED or EDITED enrichment shapes search. Pending enrichment has
+              -- not been seen by the merchant and must not affect real customers yet.
+              CASE WHEN en.status IN ('approved', 'edited')
+                   THEN concat_ws('. ', en.use_case, en.good_for, en.search_terms)
+                   ELSE NULL END AS enriched_text
        FROM products p
-       LEFT JOIN product_embeddings e ON e.product_id = p.id`,
+       LEFT JOIN product_embeddings e ON e.product_id = p.id
+       LEFT JOIN product_enrichment en ON en.product_id = p.id`,
     );
     return rows;
   });
@@ -59,7 +67,11 @@ export async function indexPending(organizationId: string): Promise<IndexResult>
       images: [],
     };
 
-    const hash = embeddableHash(product);
+    // The enriched text is part of what we embed, so it is part of the freshness hash:
+    // approving a ficha changes this hash and re-embeds exactly that product.
+    const baseText = embeddableText(product);
+    const fullText = row.enriched_text ? `${baseText}. ${row.enriched_text}` : baseText;
+    const hash = createHash('sha256').update(`${EMBEDDING_MODEL} ${fullText}`).digest('hex');
 
     // Model is part of the comparison: a model change must invalidate every vector, or
     // the index silently mixes incompatible embeddings and rankings turn to noise.
@@ -68,7 +80,7 @@ export async function indexPending(organizationId: string): Promise<IndexResult>
       continue;
     }
 
-    toEmbed.push({ id: row.id, text: embeddableText(product), hash });
+    toEmbed.push({ id: row.id, text: fullText, hash });
   }
 
   if (toEmbed.length === 0) {
