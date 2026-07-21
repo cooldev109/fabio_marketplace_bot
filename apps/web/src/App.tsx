@@ -82,54 +82,75 @@ function Auth({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <div className="centered">
-      <div className="narrow">
-        <div className="row" style={{ marginBottom: 22 }}>
-          <div className="sidebar" style={{ padding: 0, border: 'none', background: 'none', height: 'auto', display: 'inline-flex' }}>
-            <div className="brand" style={{ padding: 0 }}>
-              <BrandMark />
-              <div className="name">youshops<small>atendente de IA</small></div>
-            </div>
-          </div>
+    <div className="auth">
+      {/* Brand panel — fills the space and says what the product is. Hidden on mobile. */}
+      <aside className="auth-aside">
+        <div className="auth-brand">
+          <BrandMark />
+          <span>youshops</span>
         </div>
+        <div className="auth-pitch">
+          <h2>Seu atendente de IA, vendendo pela sua loja.</h2>
+          <p>
+            Conecte seu catálogo e publique no mesmo dia. Ele responde no WhatsApp e no chat
+            do seu site — com preço ao vivo e sem inventar.
+          </p>
+          <ul className="auth-points">
+            <li>Entende o que o cliente quer, mesmo sem saber o nome do produto</li>
+            <li>Nunca promete preço ou estoque que não existe</li>
+            <li>Configuração guiada, sem ninguém pra te ajudar</li>
+          </ul>
+        </div>
+        <div className="auth-foot">youshops.cloud</div>
+      </aside>
 
-        <h1 style={{ marginBottom: 4 }}>{mode === 'signup' ? 'Crie sua conta' : 'Bem-vindo de volta'}</h1>
-        <p className="sub" style={{ marginBottom: 24 }}>
-          {mode === 'signup' ? 'Seu atendente de IA respondendo hoje ainda.' : 'Entre para continuar.'}
-        </p>
+      {/* Form panel */}
+      <div className="auth-main">
+        <div className="auth-form">
+          <div className="auth-brand mobile-only">
+            <BrandMark />
+            <span>youshops</span>
+          </div>
 
-        <form className="card card-pad-lg stack" onSubmit={submit}>
-          {error && <div className="alert bad">{error}</div>}
+          <h1 style={{ marginBottom: 4 }}>{mode === 'signup' ? 'Crie sua conta' : 'Bem-vindo de volta'}</h1>
+          <p className="sub" style={{ marginBottom: 26 }}>
+            {mode === 'signup' ? 'Seu atendente de IA respondendo hoje ainda.' : 'Entre para continuar.'}
+          </p>
 
-          {mode === 'signup' && (
+          <form className="stack" onSubmit={submit}>
+            {error && <div className="alert bad">{error}</div>}
+
+            {mode === 'signup' && (
+              <div>
+                <label htmlFor="n">Seu nome</label>
+                <input id="n" type="text" value={name} onChange={(e) => setName(e.target.value)} autoFocus required />
+              </div>
+            )}
             <div>
-              <label htmlFor="n">Seu nome</label>
-              <input id="n" type="text" value={name} onChange={(e) => setName(e.target.value)} autoFocus required />
+              <label htmlFor="e">E-mail</label>
+              <input id="e" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
             </div>
-          )}
-          <div>
-            <label htmlFor="e">E-mail</label>
-            <input id="e" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          </div>
-          <div>
-            <label htmlFor="p">Senha</label>
-            <input id="p" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-            {mode === 'signup' && <p className="hint">Pelo menos 8 caracteres.</p>}
-          </div>
+            <div>
+              <label htmlFor="p">Senha</label>
+              <input id="p" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+              {mode === 'signup' && <p className="hint">Pelo menos 8 caracteres.</p>}
+            </div>
 
-          <button className="primary block" type="submit" disabled={busy}>
-            {busy ? 'Aguarde...' : mode === 'signup' ? 'Criar conta' : 'Entrar'}
-          </button>
-        </form>
+            <button className="primary block" type="submit" disabled={busy}>
+              {busy ? 'Aguarde...' : mode === 'signup' ? 'Criar conta' : 'Entrar'}
+            </button>
+          </form>
 
-        <div style={{ textAlign: 'center', marginTop: 16 }}>
-          <button
-            type="button"
-            className="link"
-            onClick={() => { setMode(mode === 'signup' ? 'login' : 'signup'); setError(null); }}
-          >
-            {mode === 'signup' ? 'Já tenho conta — entrar' : 'Criar uma conta'}
-          </button>
+          <div className="auth-switch">
+            {mode === 'signup' ? 'Já tem conta?' : 'Ainda não tem conta?'}{' '}
+            <button
+              type="button"
+              className="link"
+              onClick={() => { setMode(mode === 'signup' ? 'login' : 'signup'); setError(null); }}
+            >
+              {mode === 'signup' ? 'Entrar' : 'Criar uma conta'}
+            </button>
+          </div>
         </div>
       </div>
     </div>
