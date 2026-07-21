@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, ApiError, type Organization, type User } from './api';
 import { Dashboard } from './Dashboard';
 import { Onboarding } from './Onboarding';
+import { BrandMark } from './ui';
 
 type State =
   | { phase: 'loading' }
@@ -30,7 +31,13 @@ export function App() {
     void resolve();
   }, []);
 
-  if (state.phase === 'loading') return <div className="shell"><p className="hint">Carregando...</p></div>;
+  if (state.phase === 'loading') {
+    return (
+      <div className="centered">
+        <div className="text-muted hint">Carregando...</div>
+      </div>
+    );
+  }
   if (state.phase === 'auth') return <Auth onDone={() => void resolve()} />;
   if (state.phase === 'onboarding') return <Onboarding onDone={() => void resolve()} />;
 
@@ -75,48 +82,56 @@ function Auth({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <div className="shell" style={{ maxWidth: 420, paddingTop: 80 }}>
-      <h1>{mode === 'signup' ? 'Criar conta' : 'Entrar'}</h1>
-      <p className="sub">
-        {mode === 'signup' ? 'Seu atendente de IA, respondendo hoje ainda.' : 'Bem-vindo de volta.'}
-      </p>
-
-      <form className="card stack" onSubmit={submit}>
-        {error && <div className="alert bad">{error}</div>}
-
-        {mode === 'signup' && (
-          <div>
-            <label htmlFor="n">Seu nome</label>
-            <input id="n" type="text" value={name} onChange={(e) => setName(e.target.value)} autoFocus required />
+    <div className="centered">
+      <div className="narrow">
+        <div className="row" style={{ marginBottom: 22 }}>
+          <div className="sidebar" style={{ padding: 0, border: 'none', background: 'none', height: 'auto', display: 'inline-flex' }}>
+            <div className="brand" style={{ padding: 0 }}>
+              <BrandMark />
+              <div className="name">youshops<small>atendente de IA</small></div>
+            </div>
           </div>
-        )}
-
-        <div>
-          <label htmlFor="e">E-mail</label>
-          <input id="e" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
         </div>
 
-        <div>
-          <label htmlFor="p">Senha</label>
-          <input id="p" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-          {mode === 'signup' && <p className="hint">Pelo menos 8 caracteres.</p>}
+        <h1 style={{ marginBottom: 4 }}>{mode === 'signup' ? 'Crie sua conta' : 'Bem-vindo de volta'}</h1>
+        <p className="sub" style={{ marginBottom: 24 }}>
+          {mode === 'signup' ? 'Seu atendente de IA respondendo hoje ainda.' : 'Entre para continuar.'}
+        </p>
+
+        <form className="card card-pad-lg stack" onSubmit={submit}>
+          {error && <div className="alert bad">{error}</div>}
+
+          {mode === 'signup' && (
+            <div>
+              <label htmlFor="n">Seu nome</label>
+              <input id="n" type="text" value={name} onChange={(e) => setName(e.target.value)} autoFocus required />
+            </div>
+          )}
+          <div>
+            <label htmlFor="e">E-mail</label>
+            <input id="e" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          </div>
+          <div>
+            <label htmlFor="p">Senha</label>
+            <input id="p" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+            {mode === 'signup' && <p className="hint">Pelo menos 8 caracteres.</p>}
+          </div>
+
+          <button className="primary block" type="submit" disabled={busy}>
+            {busy ? 'Aguarde...' : mode === 'signup' ? 'Criar conta' : 'Entrar'}
+          </button>
+        </form>
+
+        <div style={{ textAlign: 'center', marginTop: 16 }}>
+          <button
+            type="button"
+            className="link"
+            onClick={() => { setMode(mode === 'signup' ? 'login' : 'signup'); setError(null); }}
+          >
+            {mode === 'signup' ? 'Já tenho conta — entrar' : 'Criar uma conta'}
+          </button>
         </div>
-
-        <button type="submit" disabled={busy}>
-          {busy ? 'Aguarde...' : mode === 'signup' ? 'Criar conta' : 'Entrar'}
-        </button>
-
-        <button
-          type="button"
-          className="link"
-          onClick={() => {
-            setMode(mode === 'signup' ? 'login' : 'signup');
-            setError(null);
-          }}
-        >
-          {mode === 'signup' ? 'Já tenho conta' : 'Criar uma conta'}
-        </button>
-      </form>
+      </div>
     </div>
   );
 }

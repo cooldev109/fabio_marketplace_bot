@@ -1,1 +1,1 @@
-{"root":["./src/App.tsx","./src/Dashboard.tsx","./src/Onboarding.tsx","./src/api.ts","./src/main.tsx"],"version":"5.9.3"}
+{"root":["./src/App.tsx","./src/Dashboard.tsx","./src/Onboarding.tsx","./src/api.ts","./src/main.tsx","./src/ui.tsx"],"version":"5.9.3"}
