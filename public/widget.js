@@ -129,7 +129,10 @@
 
     var res = await fetch(API + '/widget/session', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-widget-key': KEY },
+      // No content-type header: this request has no body, and a browser fetch that
+      // declares application/json with an empty body is rejected by the server. Only the
+      // message request below carries JSON.
+      headers: { 'x-widget-key': KEY },
     });
     if (!res.ok) throw new Error('session');
 

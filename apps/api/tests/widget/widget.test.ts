@@ -171,6 +171,21 @@ describe('widget HTTP surface', () => {
     expect(stored).toHaveLength(64);
   });
 
+  it('starts a session the way a BROWSER does — content-type json, empty body', async () => {
+    // The regression that shipped: widget.js sends `content-type: application/json` with
+    // no body on the session request. Every curl test omitted the header, so this passed
+    // in CI and failed on the first real browser click. This test sends exactly what a
+    // browser fetch sends.
+    const res = await app.inject({
+      method: 'POST',
+      url: '/widget/session',
+      headers: { 'x-widget-key': keyA, 'content-type': 'application/json' },
+      // No payload — an empty body with a json content-type, as fetch produces.
+    });
+    expect(res.statusCode).toBe(201);
+    expect(res.json().session_token).toBeTruthy();
+  });
+
   it('rejects a message with no session', async () => {
     const res = await app.inject({
       method: 'POST',

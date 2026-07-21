@@ -37,6 +37,21 @@ export function buildApp(): FastifyInstance {
     logger: config.NODE_ENV === 'test' ? false : { level: 'info' },
   });
 
+  // A POST that declares application/json but sends an empty body is valid for our
+  // bodyless endpoints (widget session start, category approve). Fastify rejects it by
+  // default; treat an empty JSON body as {} rather than a 400. This is the exact bug that
+  // made the widget fail from a real browser while passing every curl test — a browser
+  // fetch always sends content-type, curl did not.
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => {
+    if (body === '' || body == null) return done(null, {});
+    try {
+      done(null, JSON.parse(body as string));
+    } catch (err) {
+      (err as { statusCode?: number }).statusCode = 400;
+      done(err as Error, undefined);
+    }
+  });
+
   app.register(cookie, { secret: config.SESSION_SECRET });
 
   app.setErrorHandler((err, _req, reply) => {
